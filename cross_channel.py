@@ -1,7 +1,4 @@
-"""
-1. Start with the encoder which recieves the results of the channel specific transformer
-   We use the results of the channel specific encoder to feed the multichannel encoder
-"""
+
 import math
 import torch
 # This stores parameters to be learned automatically
@@ -17,27 +14,31 @@ def make_ff(d, d_ff):
     """
     Creates a neural network 
     First Layer: takes a input of d to d_ff hidden units
-    Second: RELY activation function
+    Second: RELU activation function
     Final layer: takes a hidden unit to ouput of dim d
     """
-    return nn.Sequential(nn.Linear(d, d_ff), nn.RELU(), nn.Linear(d_ff, d))
+    return nn.Sequential(nn.Linear(d, d_ff), nn.ReLU(), nn.Linear(d_ff, d))
 
-def attend(query, Ks, Vs):
+def attend(query, Ks, Vs, mask):
 
+    d = query.size(-1)
     # compute the dot product of query with all the ks
-    dot_product = Ks @ query
+    dot_product = query @ Ks.transpose(1,2) / math.sqrt(d)
+    if mask.dim() == 2:
+        mask = mask.unsqueeze(1)
+    dot_product = dot_product.masked_fill(mask,float('-inf'))
 
     # apply the softmax()
-    dot_product = F.softmax(dot_product / math.sqrt(d))
+    dot_product = F.softmax(dot_product, dim=-1)
 
     # apply to the key values
-    return Vs @ dot_product
+    return dot_product @ Vs
 
 class MultiChannelAttention(nn.Module):
     # we inherit from the nn.Module so that we inherit its attributes required for Pytorch training
     # essentially it becomes a Pytorch class
     def __init__(self, num_channels, embedding_size, hidden_units):
-        super.__init__()
+        super().__init__()
         self.num_channels = num_channels
         def mk(f):
             # creates a list of modules given a function 
@@ -86,11 +87,12 @@ class MultiChannelAttention(nn.Module):
         V = []
         for i in range(self.num_channels):
             # per channel we will multiiply with V and note down the results
-            q_res = self.v[i]
-            V.append(k_res(l[i]))
+            v_res = self.v[i]
+            V.append(v_res(l[i]))
         # So for each channel we have established the keys and values for each channel
         # These will be continually referenced during the attention blocks
         
+        full = []
         for i in range(self.num_channels):
             # set the query which is the current channel -> make sure you use the normalized version 
             q_res = self.q[i](l[i])
@@ -109,17 +111,129 @@ class MultiChannelAttention(nn.Module):
             possible_V = torch.cat(possible_V, dim=1)
             mask = torch.cat(mask, dim=1)
             # TODO: fix this function
-            weighted_vector = attend(q_res, possible_K, possible_V)
+            weighted_vector = attend(q_res, possible_K, possible_V, mask)
             # the weighted vector for this channel is added to the norm value, because of residual connections
             # we dont replace the vector but add to it so that its not learning a new vector all over again
-            x = input[i] 
-            x += weighted_vector
-            # now we normalize 
-            norm2_func = self.norm2[i]
-            x = norm2_func(x)
-            # perform ffn 
-
-            ffn_func = self.ffn[i]
-            ffn_x = ffn_func(x)
-            x += ffn_x
             
+            x = input[i]  + weighted_vector
+            norm2_func = self.norm2[i]
+            ffn_func = self.ffn[i]
+            x = x + ffn_func(norm2_func(x))
+            full.append(x) 
+        return full
+ 
+# Positional encoding that adds frame-order information to embeddings.
+# Transformer encoder that combines information across video frames.
+# Text decoder that uses encoded video and previous tokens to predict the next token.
+# Training step with teacher forcing, padding-aware loss, backpropagation, and weight updates.
+# Checkpointing to save and restore the model and optimizer.
+# Synthetic demo and tests verifying shapes, gradients, masking, loss reduction, and checkpoint restoration.
+
+class MultiChannelDecoderSelfAttention(nn.Module):
+       def __init__(self, embedding_size):
+        super().__init__()
+        self.norm1 = nn.LayerNorm(embedding_size)
+        self.q = nn.Linear(embedding_size,embedding_size)
+        self.k = nn.Linear(embedding_size,embedding_size)
+        self.v = nn.Linear(embedding_size,embedding_size)
+
+       def forward(self, translated_sentence, pad_masks):
+        x = self.norm1(translated_sentence)
+        # we need to create a mask so that each word can only look at itself and previous words
+        # this gives us the number of words in the sentence 
+        n = translated_sentence.size(1)
+        # create n x n mask
+        # TODO: why  device=x.device
+        mask = torch.ones(n,n, dtype=torch.bool, device=x.device)
+        mask = torch.triu(mask, diagonal=1)
+        mask = mask[None,:,:] | pad_masks[:,None,:]
+        query = self.q(x)
+        K = self.k(x)
+        V = self.v(x)
+        a_res = attend(query,K,V,mask)
+        return translated_sentence + a_res
+
+            
+class MultiChannelDecoderCrossAttention(nn.Module):
+       def __init__(self, num_channels, embedding_size, hidden_units):
+        super().__init__()
+        self.num_channels = num_channels
+        self.norm1 = nn.LayerNorm(embedding_size)
+        self.norm2 = nn.LayerNorm(embedding_size)
+        self.q = nn.Linear(embedding_size,embedding_size)
+        self.k = nn.ModuleList([nn.Linear(embedding_size, embedding_size) for _ in range(num_channels)])
+        self.v = nn.ModuleList([nn.Linear(embedding_size, embedding_size) for _ in range(num_channels)])
+        self.ffn = make_ff(embedding_size, hidden_units)
+
+        def forward(self, self_attention_output, encoder_output, pad_masks):
+            norm1_func = self.norm1
+            query_func = self.q
+            query = query_func(norm1_func(self_attention_output))
+            res = []
+            for i in range(len(encoder_output)):
+                k_func = self.k[i]
+                v_func = self.v[i]
+                K = k_func(encoder_output[i])
+                V = v_func(encoder_output[i])
+                a_res = attend(query,K, V, pad_masks[i])
+                res.append(a_res)
+            total = torch.stack(res).mean(dim=0)
+            norm2_func = self.norm2
+            ffn_func = self.ffn 
+            x = self_attention_output + total
+            x = x + ffn_func(norm2_func(x))
+            return x
+
+class MultiChannelDecoderLayer(nn.Module):
+    def __init__(self, num_channels, embedding_size, hidden_units):
+        super().__init__()
+        self.self_attn = MultiChannelDecoderSelfAttention(embedding_size)
+        self.cross_attn = MultiChannelDecoderCrossAttention(num_channels,embedding_size, hidden_units)
+
+    def forward(self, translated_sentence, pre_translation_pad_mask,encoder_outputs, post_translation_pad_mask):
+        one = self.self_attn.forward(translated_sentence, post_translation_pad_mask)
+        two = self.cross_attn.forward(one, encoder_outputs, pre_translation_pad_mask)
+        return two 
+
+
+class MultiChannelDecoder(nn.Module):
+     def __init__(self, num_layers, num_channels, embedding_size, hidden_units, vocab_size):
+        super().__init__()
+        self.embedding = nn.Embedding(vocab_size, embedding_size)
+        self.layers = nn.ModuleList([MultiChannelDecoderLayer(num_channels,embedding_size, hidden_units) for _ in range(num_layers)])
+        self.final_norm = nn.LayerNorm(embedding_size)
+        self.ffn = nn.Linear(embedding_size, vocab_size)
+
+     def forward(self, tokens_translated, pre_translation_pad_mask, post_translation_pad_mask, encoder_output):
+         # TODO: embedding + positional encoding
+         x = self.embedding(tokens_translated)
+         for layer in self.layers:
+            x = layer.forward(x,pre_translation_pad_mask,encoder_output,post_translation_pad_mask)
+         norm_func = self.final_norm
+         return self.ffn(norm_func(x))
+
+
+
+class MultiChannelEncoder(nn.Module):
+     def __init__(self, embedded_videos, num_layers, num_channels, embedding_size, hidden_units):
+        super().__init__()
+        self.embedding = embedded_videos
+        self.layers = nn.ModuleList([MultiChannelAttention(num_channels, embedding_size,hidden_units) for _ in range(num_layers)])
+        
+     def forward(self, pad_mask):
+         x = self.embedding
+         for layer in self.layers:
+            x = layer.forward(x, pad_mask)
+         return x
+
+class MultiChannelFullLayer(nn.Module):
+     def __init__(self, embedded_videos, enc_num_layers, enc_hidden_units, dec_num_layers,dec_hidden_units, embedding_size, translated_sentence, vocab_size, num_channels=3):
+        super().__init__()
+        self.encoder = MultiChannelEncoder(embedded_videos, enc_num_layers,num_channels,embedding_size, enc_hidden_units)
+        self.decoder = MultiChannelDecoder(dec_num_layers,num_channels,embedding_size,dec_hidden_units,vocab_size)
+
+     def forward(self, embedded_videos, in_pad_masks, out_pad_masks,translated_sentence ):
+        encoder_output = self.encoder(embedded_videos, in_pad_masks)
+        return self.decoder(self, translated_sentence, in_pad_masks, out_pad_masks, encoder_output)
+     
+    
