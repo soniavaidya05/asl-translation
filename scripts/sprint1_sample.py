@@ -16,8 +16,9 @@ import torch
 
 def main():
     cfg = yaml.safe_load(open(ROOT / "configs" / "preprocess.yaml"))
-    keypoints_dir = ROOT / cfg["paths"]["keypoints_dir"]
-    csv_path = ROOT / cfg["paths"]["translations_csv"]
+    keypoints_dir = ROOT / cfg["data_src"]["validation"]["keypoints_dir"]
+    print(f"keypoints_dir: {keypoints_dir}")
+    csv_path = ROOT / cfg["data_src"]["validation"]["translations_csv"]
     clip_id = cfg["sample_clip"]
 
     df = load_translations(csv_path)

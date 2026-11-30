@@ -1,4 +1,3 @@
-import pandas as pd
 import numpy as np
 import json
 from pathlib import Path
@@ -28,7 +27,6 @@ def split_channels(raw_data: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
     face_keypoints_2d = raw_data["face_keypoints_2d"]
     hand_left_keypoints_2d = raw_data["hand_left_keypoints_2d"]
     hand_right_keypoints_2d = raw_data["hand_right_keypoints_2d"]
-
 
     hands = np.concatenate([hand_left_keypoints_2d,hand_right_keypoints_2d], axis=1)
     body = pose_keypoints_2d[:, UPPER_BODY_INDEX]
