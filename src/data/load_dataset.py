@@ -31,9 +31,3 @@ def split_channels(raw_data: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
     hands = np.concatenate([hand_left_keypoints_2d,hand_right_keypoints_2d], axis=1)
     body = pose_keypoints_2d[:, UPPER_BODY_INDEX]
     return {"body": body, "hands": hands, "face": face_keypoints_2d}
-
-
-
-
-
-
