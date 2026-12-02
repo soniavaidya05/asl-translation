@@ -5,7 +5,7 @@ from pathlib import Path
 
 PAD, BOS, EOS, UNK = 0, 1, 2, 3
 
-def get_vocab(path, sentences, min_freq=2, rebuild=False):
+def get_vocab(path, sentences=None, min_freq=2, rebuild=False):
     vocab_path = Path(path)
     if rebuild or not vocab_path.exists():
         if sentences is None:

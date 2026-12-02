@@ -4,32 +4,34 @@ This module handles the data required for the model. It includes steps on how to
 data. 
 
 ## Installation
-To install the data first create the following directories in the repo's root: `data/raw/training`,  `data/raw/validation`, `data/raw/test`. Then run the 
-following commands to run the dataset:
+To install the data first create the following directories in the repo's root: `data/raw/training`, `data/raw/training/translations`,  `data/raw/validation`, `data/raw/validation/translations`, `data/raw/test`, `data/raw/test/translations`. Then run the 
+following commands to download the dataset:
+
+For the reference the right directories for the dataset can be found in this file: [Config file](configs/preprocess.yaml)
 
 ```bash
 # from the repo root
-for s in training validation test; do mkdir -p data/raw/$s; done
+for s in training validation test; do mkdir -p data/raw/$s/translations; done
   
 # Training dataset
 cd data/raw/training
 wget --load-cookies /tmp/cookies.txt "https://docs.google.com/uc?export=download&confirm=$(wget --quiet --save-cookies /tmp/cookies.txt --keep-session-cookies --no-check-certificate 'https://docs.google.com/uc?export=download&id=1TBX7hLraMiiLucknM1mhblNVomO9-Y0r' -O- | sed -rn 's/.*confirm=([0-9A-Za-z_]+).*/\1\n/p')&id=1TBX7hLraMiiLucknM1mhblNVomO9-Y0r" -O train_2D_keypoints.tar.gz && rm -rf /tmp/cookies.txt
-tar -xf train_2D_keypoints.tar.gz -C ./How2Sign/sentence_level/train/rgb_front/features && rm -rf train_2D_keypoints.tar.gz
-wget --load-cookies /tmp/cookies.txt "https://docs.google.com/uc?export=download&confirm=$(wget --quiet --save-cookies /tmp/cookies.txt --keep-session-cookies --no-check-certificate 'https://docs.google.com/uc?export=download&id=1dUHSoefk9OxKJnHrHPX--I4tpm9QD0ok' -O- | sed -rn 's/.*confirm=([0-9A-Za-z_]+).*/\1\n/p')&id=1dUHSoefk9OxKJnHrHPX--I4tpm9QD0ok" -O  how2sign_realigned_train.csv && rm -rf /tmp/cookies.txt
+tar -xf train_2D_keypoints.tar.gz && rm -rf train_2D_keypoints.tar.gz
+wget --load-cookies /tmp/cookies.txt "https://docs.google.com/uc?export=download&confirm=$(wget --quiet --save-cookies /tmp/cookies.txt --keep-session-cookies --no-check-certificate 'https://docs.google.com/uc?export=download&id=1dUHSoefk9OxKJnHrHPX--I4tpm9QD0ok' -O- | sed -rn 's/.*confirm=([0-9A-Za-z_]+).*/\1\n/p')&id=1dUHSoefk9OxKJnHrHPX--I4tpm9QD0ok" -O translations/how2sign_realigned_train.csv && rm -rf /tmp/cookies.txt
 cd -
 
 # Validation dataset
 cd data/raw/validation
 wget --load-cookies /tmp/cookies.txt "https://docs.google.com/uc?export=download&confirm=$(wget --quiet --save-cookies /tmp/cookies.txt --keep-session-cookies --no-check-certificate 'https://docs.google.com/uc?export=download&id=1JmEsU0GYUD5iVdefMOZpeWa_iYnmK_7w' -O- | sed -rn 's/.*confirm=([0-9A-Za-z_]+).*/\1\n/p')&id=1JmEsU0GYUD5iVdefMOZpeWa_iYnmK_7w" -O val_2D_keypoints.tar.gz && rm -rf /tmp/cookies.txt
-tar -xf val_2D_keypoints.tar.gz   -C ./How2Sign/sentence_level/val/rgb_front/features && rm -rf val_2D_keypoints.tar.gz
-wget --load-cookies /tmp/cookies.txt "https://docs.google.com/uc?export=download&confirm=$(wget --quiet --save-cookies /tmp/cookies.txt --keep-session-cookies --no-check-certificate 'https://docs.google.com/uc?export=download&id=1Vpag7VPfdTCCJSao8Pz14rlPfekRMggI' -O- | sed -rn 's/.*confirm=([0-9A-Za-z_]+).*/\1\n/p')&id=1Vpag7VPfdTCCJSao8Pz14rlPfekRMggI" -O  how2sign_realigned_val.csv && rm -rf /tmp/cookies.txt
+tar -xf val_2D_keypoints.tar.gz && rm -rf val_2D_keypoints.tar.gz
+wget --load-cookies /tmp/cookies.txt "https://docs.google.com/uc?export=download&confirm=$(wget --quiet --save-cookies /tmp/cookies.txt --keep-session-cookies --no-check-certificate 'https://docs.google.com/uc?export=download&id=1Vpag7VPfdTCCJSao8Pz14rlPfekRMggI' -O- | sed -rn 's/.*confirm=([0-9A-Za-z_]+).*/\1\n/p')&id=1Vpag7VPfdTCCJSao8Pz14rlPfekRMggI" -O  translations/how2sign_realigned_val.csv && rm -rf /tmp/cookies.txt
 cd -
 
 # Test dataset
 cd data/raw/test
 wget --load-cookies /tmp/cookies.txt "https://docs.google.com/uc?export=download&confirm=$(wget --quiet --save-cookies /tmp/cookies.txt --keep-session-cookies --no-check-certificate 'https://docs.google.com/uc?export=download&id=1g8tzzW5BNPzHXlamuMQOvdwlHRa-29Vp' -O- | sed -rn 's/.*confirm=([0-9A-Za-z_]+).*/\1\n/p')&id=1g8tzzW5BNPzHXlamuMQOvdwlHRa-29Vp" -O test_2D_keypoints.tar.gz && rm -rf /tmp/cookies.txt
-tar -xf test_2D_keypoints.tar.gz  -C ./How2Sign/sentence_level/test/rgb_front/features && rm -rf test_2D_keypoints.tar.gz
-wget --load-cookies /tmp/cookies.txt "https://docs.google.com/uc?export=download&confirm=$(wget --quiet --save-cookies /tmp/cookies.txt --keep-session-cookies --no-check-certificate 'https://docs.google.com/uc?export=download&id=1AgwBZW26kFHS4CWNMQTCMPGkBPkH3qCu' -O- | sed -rn 's/.*confirm=([0-9A-Za-z_]+).*/\1\n/p')&id=1AgwBZW26kFHS4CWNMQTCMPGkBPkH3qCu" -O  how2sign_realigned_test.csv && rm -rf /tmp/cookies.txt
+tar -xf test_2D_keypoints.tar.gz && rm -rf test_2D_keypoints.tar.gz
+wget --load-cookies /tmp/cookies.txt "https://docs.google.com/uc?export=download&confirm=$(wget --quiet --save-cookies /tmp/cookies.txt --keep-session-cookies --no-check-certificate 'https://docs.google.com/uc?export=download&id=1AgwBZW26kFHS4CWNMQTCMPGkBPkH3qCu' -O- | sed -rn 's/.*confirm=([0-9A-Za-z_]+).*/\1\n/p')&id=1AgwBZW26kFHS4CWNMQTCMPGkBPkH3qCu" -O  translations/how2sign_realigned_test.csv && rm -rf /tmp/cookies.txt
 cd -
 ```
 **Must have wget installed for the commands to work**: The commands used to download the dataset were gotten from the dataset's original repo: https://github.com/how2sign/how2sign.github.io/blob/main/download_how2sign.sh
@@ -44,14 +46,14 @@ python3 -m data_pipeline.prepare_data
 ```
 
 ## What each file does
-| File               | Purpose                                                                                                                                                                                |
-|--------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `cleaning.py`      | Masks keypoints with confidence < 0.1 and fills the gaps by interpolating across frames                                                                                                |
-| `dataset.py`       | Creates a class for the dataset which keeps track of the clips and encoded translated sentence, pads each batch to its longest clip length and returns masks for padded frams and tokens |
-| `model/embed.py`   | Projects body, hands and face keypoints into 128-dim embeddings                                                                                                                        |
-| `load_dataset.py`  | Loads a clip from the dataset and splits the into body, hands and face                                                                                                                 |
-| `matching.py`      | Matches each clip with a translated english sentence                                                                                                                                   |
-| `normalize.py`     | Normalizes the body, hands and face features in each clip                                                                                                                              |
-| `data_tokenize.py` | Gets and saves a vocabulary from sentences in the training dataset. Encodes each sentence using the vocabulary and decodes each encoded sentence                                       |
-| `prepare_data.py`  | The main function that puts everything together in the data pipeline                                                                                                                   |
-| `preprocess.py`    | Runs the data pipeline: load -> clean -> normalize and saves data for each clip                                                                                                        | 
+| File               | Purpose                                                                                                                                                                                   |
+|--------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `cleaning.py`      | Masks keypoints with confidence < 0.1 and fills the gaps by interpolating across frames                                                                                                   |
+| `dataset.py`       | Creates a class for the dataset which keeps track of the clips and encoded translated sentence, pads each batch to its longest clip length and returns masks for padded frames and tokens |
+| `model/embed.py`   | Projects body, hands and face keypoints into 128-dim embeddings                                                                                                                           |
+| `load_dataset.py`  | Loads a clip from the dataset and splits it into body, hands and face                                                                                                                     |
+| `matching.py`      | Matches each clip with a translated English sentence                                                                                                                                      |
+| `normalize.py`     | Normalizes the body, hands and face features in each clip                                                                                                                                 |
+| `data_tokenize.py` | Gets and saves a vocabulary from sentences in the training dataset. Encodes each sentence using the vocabulary and decodes each encoded sentence                                          |
+| `prepare_data.py`  | The main function that puts everything together in the data pipeline                                                                                                                      |
+| `preprocess.py`    | Runs the data pipeline: load -> clean -> normalize and saves data for each clip                                                                                                           | 

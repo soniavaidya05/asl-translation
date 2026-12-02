@@ -35,7 +35,7 @@ def main():
     for name, arr in chans.items():
         print(f"{name:6s} {arr.shape}")
 
-    cleaned, report = clean_channels(chans, cfg["cleaning"]["conf_threshold"])
+    cleaned, report = clean_channels(chans)
     for name, (before, after) in report.items():
         print(f"{name:6s} missing {before:5.1f}% -> {after:5.1f}%  shape {cleaned[name].shape}")
 

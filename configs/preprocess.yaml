@@ -1,12 +1,12 @@
 data_src:
   training:
-    keypoints_dir: data/raw/training/keypoints/openpose_output/json
+    keypoints_dir: data/raw/training/openpose_output/json
     translations_csv: data/raw/training/translations/how2sign_realigned_train.csv
   validation:
-    keypoints_dir: data/raw/validation/keypoints/openpose_output/json
+    keypoints_dir: data/raw/validation/openpose_output/json
     translations_csv: data/raw/validation/translations/how2sign_realigned_val.csv
   test:
-    keypoints_dir: data/raw/test/keypoints/openpose_output/json
+    keypoints_dir: data/raw/test/openpose_output/json
     translations_csv: data/raw/test/translations/how2sign_realigned_test.csv
 
 processed_dir: data/processed
