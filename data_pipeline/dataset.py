@@ -4,18 +4,18 @@ import torch
 from torch.nn.utils.rnn import pad_sequence
 from torch.utils.data import DataLoader
 
-from src.data.tokenize import encode
+from data_pipeline.data_tokenize import encode
 
 PAD = 0
 
 class How2SignDataset:
     def __init__(self, processed_dir, split, word_to_id):
-        self.dir = processed_dir/ split
+        self.dir = processed_dir / split
         self.rows = pd.read_csv(self.dir / "index.csv").to_dict("records")
         self.word_to_id = word_to_id
 
     def __len__(self):
-        return len(self.index)
+        return len(self.rows)
 
     def __getitem__(self, idx):
         row = self.rows[idx]
@@ -41,6 +41,7 @@ def add_padding(batch):
 
     # Keep track of tokens that were padded
     out["target_pad_mask"] = out["tokens"] == PAD
+    out["clip_ids"] = [b["clip_id"] for b in batch]
     return out
 
 def get_dataloader(processed_dir, split, word_to_id, batch_size=16, shuffle=False):

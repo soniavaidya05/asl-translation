@@ -21,6 +21,7 @@ def interpolate(channel: np.ndarray) -> np.ndarray:
     return out
 
 def clean_channels(channels:dict, threshold: float = 0.1) -> tuple[dict[Any, Any], dict[Any, Any]]:
+    # Default confidence threshold chosen is 0.1
     cleaned, report = {}, {}
     for channel_name, channel in channels.items():
         masked_channel = mask_low_conf(channel, threshold)
