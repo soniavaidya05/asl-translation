@@ -8,7 +8,9 @@ def _dist(positions, a, b):
     return np.linalg.norm(positions[:, a] - positions[:, b], axis=1)
 
 def _center_scale(positions, center, scale):
-    scale = np.where((scale < 1e-6) | np.isnan(scale), np.nanmedian(scale), scale)
+    median = np.nanmedian(scale)
+    bad = np.isnan(scale) | (scale < max(0.2 * median, 1e-6))
+    scale = np.where(bad, median, scale)
     positions = positions - positions[:, center:center + 1]
     return positions/scale[:, None, None]
 
@@ -34,5 +36,5 @@ def normalize_hands(hand):
 
     return np.concatenate((left_n, right_n), axis=1)
 
-def zero_fill(chans: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
-    return {k: np.nan_to_num(v, nan=0.0) for k, v in chans.items()}
+def zero_fill(clip: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
+    return {k: np.clip(np.nan_to_num(v, nan=0.0), -10, 10) for k, v in clip.items()}
