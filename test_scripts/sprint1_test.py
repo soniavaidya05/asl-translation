@@ -10,7 +10,7 @@ from data_pipeline.matching import load_translations, sentence_lookup, matching
 from data_pipeline.load_dataset import load_clip, split_channels
 from data_pipeline.cleaning import clean_channels
 from data_pipeline.normalize import normalize_body, normalize_hands, normalize_face, zero_fill
-from model.embed import ChannelEmbedding, MultiStreamEmbedding
+from models.embed import ChannelEmbedding, MultiStreamEmbedding
 import torch
 
 
