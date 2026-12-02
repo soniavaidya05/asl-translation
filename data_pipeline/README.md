@@ -38,6 +38,8 @@ cd -
 
 **If the commands do not work, download the data directly from the website into the right directories and unzip them: https://how2sign.github.io/**
 
+If the datatset takes up too much space, feel free to delete the `openpose_output/video`, as the videos are not used directly to train the model.
+
 ## Processing and Preparing the dataset
 To process and prepare the data after the files have been downloaded, run the following from the repo's root
 
