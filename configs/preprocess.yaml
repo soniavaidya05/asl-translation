@@ -1,0 +1,19 @@
+data_src:
+  training:
+    keypoints_dir: data/raw/training/openpose_output/json
+    translations_csv: data/raw/training/translations/how2sign_realigned_train.csv
+  validation:
+    keypoints_dir: data/raw/validation/openpose_output/json
+    translations_csv: data/raw/validation/translations/how2sign_realigned_val.csv
+  test:
+    keypoints_dir: data/raw/test/openpose_output/json
+    translations_csv: data/raw/test/translations/how2sign_realigned_test.csv
+
+processed_dir: data/processed
+vocab_path: data/vocab
+
+fps: 30
+sample_clip: "-d5dN54tH2E_0-1-rgb_front"
+
+embedding:
+  embed_dim: 128
