@@ -11,9 +11,15 @@ class ChannelEmbedding(nn.Module):
         self.norm = nn.BatchNorm1d(embed_dim)
         self.activation = nn.Softsign()
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
+    def forward(self, x: torch.Tensor, pad_mask: torch.Tensor=None) -> torch.Tensor:
         x = self.linear(x)
-        x = self.norm(x.transpose(1, 2)).transpose(1, 2)
+        if pad_mask is None:
+            x = self.norm(x.reshape(-1, x.size(-1))).reshape(x.shape)
+        else:
+            valid = ~pad_mask
+            out = torch.zeros_like(x)
+            out[valid] = self.norm(x[valid])
+            x = out
         return self.activation(x)
 
 class MultiStreamEmbedding(nn.Module):
@@ -21,9 +27,9 @@ class MultiStreamEmbedding(nn.Module):
         super().__init__()
         self.streams = nn.ModuleDict({k: ChannelEmbedding(d, embed_dim) for k, d in in_dim.items()})
 
-    def forward(self, inputs: dict) -> dict[str, Any]:
+    def forward(self, inputs: dict, pad_mask: torch.Tensor=None) -> dict[str, Any]:
         outputs = {}
         for name in self.streams:
             layer = self.streams[name]
-            outputs[name] = layer(inputs[name])
+            outputs[name] = layer(inputs[name], pad_mask)
         return outputs

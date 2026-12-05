@@ -6,11 +6,11 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from src.data.matching import load_translations, sentence_lookup, matching
-from src.data.load_dataset import load_clip, split_channels
-from src.data.cleaning import clean_channels
-from src.data.normalize import normalize_body, normalize_hands, normalize_face, zero_fill
-from src.models.embed import ChannelEmbedding, MultiStreamEmbedding
+from data_pipeline.matching import load_translations, sentence_lookup, matching
+from data_pipeline.load_dataset import load_clip, split_channels
+from data_pipeline.cleaning import clean_channels
+from data_pipeline.normalize import normalize_body, normalize_hands, normalize_face, zero_fill
+from models.embed import ChannelEmbedding, MultiStreamEmbedding
 import torch
 
 
@@ -35,7 +35,7 @@ def main():
     for name, arr in chans.items():
         print(f"{name:6s} {arr.shape}")
 
-    cleaned, report = clean_channels(chans, cfg["cleaning"]["conf_threshold"])
+    cleaned, report = clean_channels(chans)
     for name, (before, after) in report.items():
         print(f"{name:6s} missing {before:5.1f}% -> {after:5.1f}%  shape {cleaned[name].shape}")
 
