@@ -1,7 +1,8 @@
-"""Teacher forcing, one optimizer step, and training checkpoints."""
+"""Training, validation, and checkpoints for all fusion strategies."""
 
 from dataclasses import asdict
 from pathlib import Path
+import time
 
 import torch
 from torch import Tensor, nn
@@ -43,40 +44,98 @@ def check_gradients(model: nn.Module) -> float:
     return squared_norm ** 0.5
 
 
+def move_batch(batch: dict, device: str | torch.device) -> dict:
+    return {name: value.to(device) if isinstance(value, Tensor) else value
+            for name, value in batch.items()}
+
+
 def train_step(model: SignToTextModel, optimizer: torch.optim.Optimizer,
-               frames: Tensor, tokens: Tensor, frame_padding_mask: Tensor | None = None,
-               max_grad_norm: float = 1.0) -> dict[str, float]:
+               batch: dict, max_grad_norm: float = 1.0) -> dict[str, float]:
+    batch = move_batch(batch, next(model.parameters()).device)
     model.train()
     optimizer.zero_grad(set_to_none=True)
-    decoder_tokens, targets = teacher_forcing_tokens(tokens)
-    logits = model(frames, decoder_tokens, frame_padding_mask)
+    decoder_tokens, targets = teacher_forcing_tokens(batch["tokens"])
+    logits = model(batch, decoder_tokens)
     loss = token_loss(logits, targets, model.config.pad_id)
     if not torch.isfinite(loss):
         raise RuntimeError("Non-finite loss")
     loss.backward()
-    grad_norm = check_gradients(model)
-    nn.utils.clip_grad_norm_(model.parameters(), max_grad_norm, error_if_nonfinite=True)
+    grad_norm = nn.utils.clip_grad_norm_(model.parameters(), max_grad_norm,
+                                       error_if_nonfinite=True)
     optimizer.step()
-    return {"loss": loss.detach().item(), "grad_norm": grad_norm}
+    return {"loss": loss.detach().item(), "grad_norm": grad_norm.item()}
+
+
+def run_epoch(model: SignToTextModel, loader, optimizer=None) -> dict:
+    model.train(optimizer is not None)
+    total_loss, total_tokens, steps = 0.0, 0, 0
+    for batch in loader:
+        count = batch["tokens"][:, 1:].ne(model.config.pad_id).sum().item()
+        if optimizer is not None:
+            loss = train_step(model, optimizer, batch)["loss"]
+        else:
+            batch = move_batch(batch, next(model.parameters()).device)
+            inputs, targets = teacher_forcing_tokens(batch["tokens"])
+            with torch.no_grad():
+                loss = token_loss(model(batch, inputs), targets, model.config.pad_id)
+                if not torch.isfinite(loss):
+                    raise RuntimeError("Non-finite validation loss")
+                loss = loss.item()
+        # Weight batches by real target tokens, not padded sequence length.
+        total_loss += loss * count
+        total_tokens += count
+        steps += 1
+    if total_tokens == 0:
+        raise ValueError("The loader contains no target tokens")
+    return {"loss": total_loss / total_tokens, "steps": steps}
 
 
 def save_checkpoint(path: str | Path, model: SignToTextModel,
-                    optimizer: torch.optim.Adam, step: int) -> None:
-    """Save this scaffold's model and Adam state; no data or tokenizer is bundled."""
+                    optimizer: torch.optim.Adam, vocab: list[str],
+                    epoch: int, step: int, history: list[dict]) -> None:
+    if len(vocab) != model.config.vocab_size:
+        raise ValueError("Vocabulary size does not match the model")
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    torch.save({"format_version": 1, "config": asdict(model.config),
+    torch.save({"format_version": 2, "config": asdict(model.config),
                 "model": model.state_dict(), "optimizer": optimizer.state_dict(),
-                "step": step}, path)
+                "vocab": vocab, "epoch": epoch, "step": step, "history": history}, path)
 
 
 def load_checkpoint(path: str | Path, device: str | torch.device = "cpu"
-                    ) -> tuple[SignToTextModel, torch.optim.Adam, int]:
-    state = torch.load(path, map_location=device, weights_only=True)
-    if state["format_version"] != 1:
-        raise ValueError("Unsupported checkpoint format")
+                    ) -> tuple[SignToTextModel, torch.optim.Adam, dict]:
+    state = torch.load(path, map_location="cpu", weights_only=True)
+    if state.get("format_version") != 2:
+        raise ValueError("This checkpoint predates the three-strategy model")
     model = SignToTextModel(ModelConfig(**state["config"])).to(device)
     model.load_state_dict(state["model"])
     optimizer = torch.optim.Adam(model.parameters())
     optimizer.load_state_dict(state["optimizer"])
-    return model, optimizer, state["step"]
+    return model, optimizer, state
+
+
+def fit(model: SignToTextModel, optimizer: torch.optim.Adam, train_loader,
+        val_loader, vocab: list[str], epochs: int, output_dir: str | Path,
+        state: dict | None = None) -> list[dict]:
+    output_dir = Path(output_dir)
+    if state is None and (output_dir / "latest.pt").exists():
+        raise ValueError("This run already exists; resume it or choose a new output directory")
+    history = list(state["history"]) if state else []
+    start_epoch = state["epoch"] if state else 0
+    step = state["step"] if state else 0
+    best_loss = min((row["val_loss"] for row in history), default=float("inf"))
+    for epoch in range(start_epoch + 1, epochs + 1):
+        start = time.perf_counter()
+        train = run_epoch(model, train_loader, optimizer)
+        val = run_epoch(model, val_loader)
+        step += train["steps"]
+        row = {"epoch": epoch, "train_loss": train["loss"], "val_loss": val["loss"],
+               "seconds": time.perf_counter() - start}
+        history.append(row)
+        save_checkpoint(output_dir / "latest.pt", model, optimizer, vocab, epoch, step, history)
+        if val["loss"] < best_loss:
+            best_loss = val["loss"]
+            save_checkpoint(output_dir / "best.pt", model, optimizer, vocab, epoch, step, history)
+        print(f"Epoch {epoch}: train={train['loss']:.4f}, val={val['loss']:.4f}, "
+              f"time={row['seconds']:.1f}s")
+    return history
