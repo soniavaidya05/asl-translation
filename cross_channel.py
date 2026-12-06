@@ -127,7 +127,6 @@ class MultiChannelAttention(nn.Module):
 # Text decoder that uses encoded video and previous tokens to predict the next token.
 # Training step with teacher forcing, padding-aware loss, backpropagation, and weight updates.
 # Checkpointing to save and restore the model and optimizer.
-# Synthetic demo and tests verifying shapes, gradients, masking, loss reduction, and checkpoint restoration.
 
 class MultiChannelDecoderSelfAttention(nn.Module):
        def __init__(self, embedding_size):
