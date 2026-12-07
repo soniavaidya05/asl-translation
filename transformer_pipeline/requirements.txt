@@ -4,3 +4,4 @@ pandas
 PyYAML
 matplotlib
 jupyterlab
+sacrebleu
