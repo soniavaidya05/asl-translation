@@ -8,8 +8,12 @@ def _dist(positions, a, b):
     return np.linalg.norm(positions[:, a] - positions[:, b], axis=1)
 
 def _center_scale(positions, center, scale):
-    median = np.nanmedian(scale)
-    bad = np.isnan(scale) | (scale < max(0.2 * median, 1e-6))
+    valid = np.isfinite(scale) & (scale > 1e-6)
+    if not valid.any():
+        # No usable reference size; zero_fill will mark these coordinates missing.
+        return np.full_like(positions, np.nan)
+    median = np.median(scale[valid])
+    bad = ~valid | (scale < 0.2 * median)
     scale = np.where(bad, median, scale)
     positions = positions - positions[:, center:center + 1]
     return positions/scale[:, None, None]

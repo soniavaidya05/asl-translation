@@ -1,27 +1,38 @@
-"""Batch-first encoder/decoder modules; feature extraction and fusion live upstream."""
+"""ASL encoder-decoder with 3 fusion strategies (early fusion, cross channel, bottleneck fusion."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 
 import torch
 from torch import Tensor, nn
 
+from models.embed import ChannelEmbedding, MultiStreamEmbedding
+from src.models.bottleneck import BottleneckFusion
+
+CHANNELS = {"hands": 84, "face": 140, "body": 26}
+
 
 @dataclass(frozen=True)
 class ModelConfig:
-    d_model: int = 32
+    fusion_strategy: str = "early"
+    fusion_layers: int = 2
+    bottleneck_tokens: int = 4
+    d_model: int = 128
     nhead: int = 4
     encoder_layers: int = 1
     decoder_layers: int = 1
-    dim_feedforward: int = 64
-    dropout: float = 0.0
+    dim_feedforward: int = 512
+    dropout: float = 0.1
     vocab_size: int = 32
     pad_id: int = 0
-    max_len: int = 128
+    max_len: int = 4096
 
     def __post_init__(self):
+        if self.fusion_strategy not in ("early", "cross_channel", "bottleneck"):
+            raise ValueError("fusion_strategy must be early, cross_channel, or bottleneck")
         for name in ("d_model", "nhead", "encoder_layers", "decoder_layers",
-                     "dim_feedforward", "vocab_size", "max_len"):
+                     "dim_feedforward", "vocab_size", "max_len", "fusion_layers",
+                     "bottleneck_tokens"):
             if getattr(self, name) <= 0:
                 raise ValueError(f"{name} must be positive")
         if self.d_model % self.nhead:
@@ -133,18 +144,82 @@ class TextDecoder(nn.Module):
 
 
 class SignToTextModel(nn.Module):
-    """Single-channel scaffold. Fusion models can call decoder(memory=...) directly."""
+    """All strategies accept the same batch and use the same decoder design."""
 
     def __init__(self, config: ModelConfig):
         super().__init__()
         self.config = config
-        self.encoder = SignEncoder(config)
+        if config.fusion_strategy == "early":
+            self.embedding = ChannelEmbedding(sum(CHANNELS.values()), config.d_model)
+            # Early fusion replaces fusion layers with extra encoder layers.
+            self.encoder = SignEncoder(replace(
+                config, encoder_layers=config.encoder_layers + config.fusion_layers,
+            ))
+        else:
+            self.embedding = MultiStreamEmbedding(CHANNELS, config.d_model)
+            self.encoders = nn.ModuleDict({name: SignEncoder(config) for name in CHANNELS})
+            if config.fusion_strategy == "cross_channel":
+                # This module also imports our positional encoding.
+                from cross_channel import MultiChannelEncoder
+                self.fusion = MultiChannelEncoder(
+                    config.fusion_layers, 3, config.d_model, config.dim_feedforward,
+                )
+            else:
+                self.fusion = BottleneckFusion(
+                    d_model=config.d_model, nhead=config.nhead,
+                    num_tokens=config.bottleneck_tokens, num_layers=config.fusion_layers,
+                    d_ff=config.dim_feedforward, dropout=config.dropout,
+                )
         self.decoder = TextDecoder(config)
 
-    def forward(self, frames: Tensor, decoder_tokens: Tensor,
-                frame_padding_mask: Tensor | None = None) -> Tensor:
-        memory = self.encoder(frames, frame_padding_mask)
-        return self.decoder(decoder_tokens, memory, frame_padding_mask)
+    def encode(self, batch: dict) -> tuple[Tensor, Tensor]:
+        mask = batch["frame_pad_mask"]
+        for name, width in CHANNELS.items():
+            values = batch[name]
+            if values.ndim != 3 or values.size(-1) != width:
+                raise ValueError(f"{name} must have shape [batch, frames, {width}]")
+            _check_padding_mask(mask, values, "frame_pad_mask")
+            if not torch.isfinite(values).all():
+                raise ValueError(f"{name} contains non-finite coordinates")
+        if batch["hands"].size(1) > self.config.max_len:
+            raise ValueError("Clip exceeds max_len; increase it or shorten clips consistently")
+
+        if self.config.fusion_strategy == "early":
+            frames = torch.cat([batch[name] for name in CHANNELS], dim=-1)
+            return self.encoder(self.embedding(frames, mask), mask), mask
+
+        embeddings = self.embedding(batch, mask)
+        streams = [self.encoders[name](embeddings[name], mask) for name in CHANNELS]
+        masks = [mask for _ in CHANNELS]
+        if self.config.fusion_strategy == "cross_channel":
+            streams = self.fusion(streams, masks)
+            return torch.cat(streams, dim=1), torch.cat(masks, dim=1)
+        memory, memory_mask, _, _ = self.fusion(*streams, masks=masks)
+        return memory, memory_mask
+
+    def forward(self, batch: dict, decoder_tokens: Tensor) -> Tensor:
+        memory, mask = self.encode(batch)
+        return self.decoder(decoder_tokens, memory, mask)
+
+    @torch.no_grad()
+    def generate(self, batch: dict, bos_id: int = 1, eos_id: int = 2,
+                 max_tokens: int = 100) -> Tensor:
+        if not 0 < max_tokens <= self.config.max_len:
+            raise ValueError("max_tokens must be between 1 and max_len")
+        self.eval()
+        memory, mask = self.encode(batch)
+        tokens = torch.full((memory.size(0), 1), bos_id, dtype=torch.long, device=memory.device)
+        finished = torch.zeros(memory.size(0), dtype=torch.bool, device=memory.device)
+        for _ in range(max_tokens):
+            scores = self.decoder(tokens, memory, mask)[:, -1].clone()
+            scores[:, [self.config.pad_id, bos_id]] = float("-inf")
+            next_token = scores.argmax(dim=-1)
+            next_token = next_token.masked_fill(finished, self.config.pad_id)
+            tokens = torch.cat([tokens, next_token[:, None]], dim=1)
+            finished = finished | next_token.eq(eos_id)
+            if finished.all():
+                break
+        return tokens
 
 
 def _initialize_matrices(module: nn.Module) -> None:
