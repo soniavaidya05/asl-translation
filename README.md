@@ -106,7 +106,7 @@ Adding weight decay ($10^{-4}$) stopped this: at batch size 4 it gave the lowest
 Batch size 16 with the same weight decay reached 4.24 at 120 s per epoch, and batch size 32 was worse (4.28), so we used batch size 16 for all three models to fit them within our Colab compute.
 We also scored one batch size 4 run without weight decay (learning rate $10^{-4}$, best validation loss 4.21 at epoch 7) on the test set, and it reached 1.43 BLEU-4, so a slower setting would likely raise every model's score.
 With 10 epochs, every model still had its lowest validation loss at the last epoch, so for the final comparison each model was trained for 20 epochs with three seeds; the best epoch was then 15 to 20, and the best validation loss improved by 0.02 to 0.04 over the 10-epoch runs.
-Models were trained on Colab GPUs in separate sessions, and the same configuration varied by up to about 30\% in time per epoch between sessions, so training times are approximate; evaluation runs on one \gpu{} GPU.
+Models were trained on Colab GPUs in separate sessions, and the same configuration varied by up to about 30\% in time per epoch between sessions, so training times are approximate; evaluation runs on one GPU.
 
 ## Results
 
