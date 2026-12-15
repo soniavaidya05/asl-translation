@@ -31,6 +31,10 @@ generated data when files are missing.
 | `model.py` | Configuration, positions, encoders, strategy selection, decoder, generation |
 | `training.py` | Training step, validation, epoch loop, checkpoints |
 | `train.ipynb` | Data loading, run settings, training, plots, example translations |
+| `evaluate.py` | Test-set BLEU, no-video baselines, error analysis, model size and decoding time for one checkpoint |
+| `compare_seeds.py` | Results over all seeds: mean and sd, bootstrap confidence intervals and tests, shuffled-reference check |
+| `evaluate_seeds.ipynb` | Runs `evaluate.py` and `compare_seeds.py` on Colab for the final checkpoints |
+| `report.py` | LaTeX tables and figures for one run per model |
 
 The model reuses `models/embed.py`, `cross_channel.py`, and
 `src/models/bottleneck.py`. Their existing locations are unchanged.
@@ -112,4 +116,4 @@ python3 -m unittest discover -s tests -v
 Tests exercise all three strategies, shapes and gradients, padding invariance,
 decoder causality, token-weighted validation, training updates, checkpoint reload
 and resume, and EOS generation. Small generated tensors are confined to tests.
-Real-data training still needs to be verified with downloaded How2Sign files.
+`tests/test_evaluate.py` and `tests/test_compare_seeds.py` cover the evaluation code.
