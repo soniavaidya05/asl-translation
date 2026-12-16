@@ -124,7 +124,7 @@ to train and test our model.
   </tr>
 </table>
 
-All models use $d=128$, feed-forward size 512, four bottleneck tokens and a vocabulary of 9,939 tokens; all attention layers have four heads and dropout of 0.1, except the cross-channel fusion layers, which have one head and no dropout (Section~\ref{sec:Model architecture}).
+All models use $d=128$, feed-forward size 512, four bottleneck tokens and a vocabulary of 9,939 tokens; all attention layers have four heads and dropout of 0.1, except the cross-channel fusion layers, which have one head and no dropout.
 We chose the training settings by tuning early fusion on validation loss, keeping the checkpoint with the lowest validation loss.
 With batch size 4 and no weight decay, validation loss started rising after 3 to 7 epochs depending on the learning rate (overfitting), and more dropout (0.2) or a narrower model did not help.
 Adding weight decay ($10^{-4}$) stopped this: at batch size 4 it gave the lowest validation loss of any run (4.19, still falling at epoch 10), but at 265 s per epoch.
