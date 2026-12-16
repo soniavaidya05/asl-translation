@@ -1,2 +1,121 @@
-# asl-translation
+# ASL-Translation
+
+## Introduction
+
+## Model
+
+### Model architecture
+We train one Transformer encoder-decoder per strategy (early fusion, cross-channel attention, bottleneck fusion). The encoder builds context-aware representations of the sign video using self-attention and the decoder generates an English sentence one word at a time using cross attention to look at any point in the video. This is important since translation is non-monotonic. All three fusion strategies share the same pipeline: embedding, positional encoding, encoder and decoder. They differ only in how they fuse the three channels within the encoder, this architecture is shown in the figure below:
+
+![Model arch](figures/architecture_fig.png)
+
+Forward pass:
+
+1. **Input sample**: keypoints from one sign video, split into 3 channels : hands, face and body. Stored as a tensor of size $[B, T, N_c]$: batch size $B$, $T$ frames, $N_c$ total keypoint numbers per frame. A padding mask of size $[B,T]$. Target sentences are a tensor of size $[B,L]$, $L$ is the number of tokens stored as IDs.
+
+2. **Embedding and Positional Encoding**:Neural network with one layer: linear map projecting keypoints to $d$-dimensional vector, BatchNorm, Softsign activation function producing a tensor of size $[B, T, d]$ per channel. A fixed sinusoidal positional encoding is added to each frame
+- Cross-channel and bottleneck strategies embed each channel separately and feed embedding to channel-specific encoder
+- Early fusion strategy concatenates raw keypoints from all channels, embeds this and feeds it to encoder
+
+3. **Encoder**: 
+- Channel-specific encoder: single-layer with multi-head self-attention (four heads) and feed forward network ($d \to d_{ffn}\to d$ ). Both blocks use dropout, residual connection and a post LayerNorm. The output $h_c \in \mathbb{R}^{[B, T, d]}$ now has context from other frames in its own channel.
+- Early fusion uses encoder above but with three layers on concatenated embedding.
+
+- Cross-channel and bottleneck fusion use channel-specific encoder with one of the two encoders below
+    - Cross-channel encoders: Two layers, channel $c$ creates query vectors using LayerNorm($h_c$) and creates key, value vectors using LayerNorm($h_j$, $j \neq c$) concatenated along the time axis. Attention block followed byfeedforward network with a residual connection. Pre-LayerNorm, one attention head, and no dropout. Output from all three channels are concatenated along time axis to produce a tensor of size ${[B, 3T, d]}$.
+    - Channels exchange information through $M$ shared bottleneck tokens, $Z \in \mathbb{R}^{[B, M, d]}$. Two layers, $Z$ is learned in the first layer, the second layer gets the averaged tokens from the first. Every layer appends $Z$ to $h_c$ producing $[B, T+M, d]$. This is fed to a Transformer encoder (same as channel specific encoder, except feed forward uses GELU). Result is split to give $h_c' \in \mathbb{R}^{[B, T, d]}$ and a channel specific update for bottleneck tokens $Z_c \in \mathbb{R}^{[B, M, d]}$. $Z_c$ are averaged to give a tensor of size $[B, M,d]$ as input for next layer. The final output from each channel and the updated tokens are concatenated along the time axis to give a $[B, 3T+M,d]$ tensor.
+
+4. **Decoder**: all three strategies use standard Transformer decoder with one layer. Target sentence is converted to a $d$-dimensional embedding with the same positional encoder as before. Each decoder layer uses masked self-attention block followed by cross-attention. The next block is a feedforward network with the same structure as channel-specific encoder. A final linear layer with softmax, maps the output to a score over the vocabulary. 
+
+### Parameter count
+
+Embedding size: $d=128$ \
+Feed forward network hidden units: $d_{ffn}=512$ \
+Vocabulary size: $V=9939$ 
+
+1. *Embedding*: Linear map $\rightarrow$ BatchNorm $\rightarrow$ SoftSign
+    - Hands: (84(128) + 128) + 2(128) = 11136
+    - Face: (140(128) + 128) + 2(128) = 18304
+    - Body: (26(128) + 128) + 2(128) = 3712
+    - Early fusion will concatenate raw keypoints: (250(128) + 128) + 2(128) = 32384
+
+2. *Encoder Layer:* 
+    - Self attention: Q+K+V+(Layer that combines four head output) = $4(d^2+d)$ = 66048
+    - Feed forward: $d \to d_{ffn}\to d$ = $(d*d_{ffn} + d_{ffn}) + (d*d_{ffn}+d)= 131712$
+    - LayerNorm(2): 4d = 512
+    - All fusion strategies have three encoder layers: $3(512+66048+131712) = 3(198272)=594816$
+
+3. *Fusion encoders*: only for bottleneck and cross-channel
+    - Cross channel : Q +K +V $\rightarrow$ feedforward $\rightarrow$ 2 LayerNorm (for 3 channels and two layers)
+        - $3 \times 2 \times(3(d^2+d) + 131712 + 2(128)) = 1090560$
+    - Bottleneck: two full encoder layers for each channel, 4 learned tokens
+        - $(3 \times 2 \times(198272)) + (4 \times 128)= 1190144$
+
+4. *Decoder*: 
+    - Token embedding = $V \times d = 1272192$
+    - One decoder layer (self-attention  $\rightarrow$ cross-attention  $\rightarrow$ feed forward  $\rightarrow$ 3 LayerNorm)= $66048 + 66048+131712 + (768) = 264576$
+    - Output layer = $(d \times V) + V = 1282131$
+
+**Total**:
+- Early fusion: 32382 + 594816 + 2818899 = 3446099
+- Cross channel: 33152 + 594816 + 1090560 + 2818899 = 4537427
+- Bottleneck: 33152 + 594816 + 1190144 + 2818899 = 4637011
+
+## Data
+
+### Source
+The data used in our project to train our model was obtained from [How2Sign](https://how2sign.github.io/) (Duarte et al., *How2Sign: A Large-scale Multimodal Dataset for Continuous American Sign Language*, Conference on Computer Vision and Pattern Recognition (CVPR), 2021). In our project we used the B-F-H 2D Keypoints clips (frontal view) in particular for the training, validation and 
+test datasets. The keypoints are OpenPose 2D points with 25 points for the body, 70 points for the face and 21 points for the hands per frame, each point has a confidence value ([OpenPose Docs](https://cmu-perceptual-computing-lab.github.io/openpose/web/html/doc/md_doc_02_output.html)). 
+For the translated sentence we used the English Translation (manually re-aligned). 
+
+### Summary 
+In the dataset there are a total of 35,263 sentences which all vary in topic and length. The minimum sentence length in the dataset is 1 word and the maximum sentence length is 
+195 words. Furthermore, within the dataset there is a total of 2,456 videos. The sentences and videos are split across the data splits (train, validation and test). After data preprocessing 
+clips with duration less than 0.5 seconds are removed and the statistics in the data is as follows:
+
+|                               | Training | Validation | Test |
+|-------------------------------|--------|---|---|
+| Sentences (before preprocess) | 31,165 | 1,741 | 2,357 |
+| Videos   (before preprocess)  | 2,192  | 115 | 149 |
+| Clips used                    | 30,426 | 1,703 | 2,288 |
+| Longest clip                  | 86.0 s | 58.7 s  | 44.0 s |
+| Longest sentence              | 198 words | 106 words | 118 words |
+
+### Transformation
+Each clip in the dataset runs through our data pipline and undergoes the following transformations:
+1. **Matching** each clip iis matched to it's associated english sentence and clips with no matching clip are removed.
+2. **Filtering** clips shorter than 0.5 seconds are removed.
+3. **Channel split** each frame in the clip is split into three channels: body, hands and face. 
+4. **Cleaning** keypoints with confidence less than 0.1 are marked as missing and the value is filled by linear interpolation. 
+5. **Normalization** each channel is centered on a reference point and divided by a reference length, such that the position of each channel does not have an impact on the translation. 
+6. **Filling and clipping** keypoints still missing after the interpolation are set to 0. Furthermore, all values are checked and clipped to the range [-10,10]. 
+7. **Tokenization** sentences in the dataset are converted to lowercase, split into words and punctation and then are wrapped by `<bos>` and `<eos>`.
+
+Download instructions for the data and summary of each file in the data_pipeline are found in [`data_pipeline/README.md`](data_pipeline/README.md).
+
+### Train / Validation / Test Split
+The dataset from [How2Sign](https://how2sign.github.io/) already splits the datasets into train / validation / test datasets. Within our project we used the predefined splits 
+to train and test our model. 
+
+## Training
+
+All models use $d=128$, feed-forward size 512, four bottleneck tokens and a vocabulary of 9,939 tokens; all attention layers have four heads and dropout of 0.1, except the cross-channel fusion layers, which have one head and no dropout (Section~\ref{sec:Model architecture}).
+We chose the training settings by tuning early fusion on validation loss, keeping the checkpoint with the lowest validation loss.
+With batch size 4 and no weight decay, validation loss started rising after 3 to 7 epochs depending on the learning rate (overfitting), and more dropout (0.2) or a narrower model did not help.
+Adding weight decay ($10^{-4}$) stopped this: at batch size 4 it gave the lowest validation loss of any run (4.19, still falling at epoch 10), but at 265 s per epoch.
+Batch size 16 with the same weight decay reached 4.24 at 120 s per epoch, and batch size 32 was worse (4.28), so we used batch size 16 for all three models to fit them within our Colab compute.
+We also scored one batch size 4 run without weight decay (learning rate $10^{-4}$, best validation loss 4.21 at epoch 7) on the test set, and it reached 1.43 BLEU-4, so a slower setting would likely raise every model's score.
+With 10 epochs, every model still had its lowest validation loss at the last epoch, so for the final comparison each model was trained for 20 epochs with three seeds; the best epoch was then 15 to 20, and the best validation loss improved by 0.02 to 0.04 over the 10-epoch runs.
+Models were trained on Colab GPUs in separate sessions, and the same configuration varied by up to about 30\% in time per epoch between sessions, so training times are approximate; evaluation runs on one GPU.
+
+## Results
+
+## Ethical Considerations
+
+## Authors
 Fall 2026 CSC413 final project by Sonia Vaidya, Izabelle Marianne, Bowale Adetunji, and Takatoshi Lee. 
+
+### Work Division
+All authors contributed to report writing. 
+- Bowale: Developed and worked on the data pipeline, including the config scripts which are required to properly download and prepare the data locally.
+- Izabelle: Implemented cross-channel encoder and decoder and early fusion strategy 

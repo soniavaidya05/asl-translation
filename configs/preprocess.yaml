@@ -12,7 +12,7 @@ data_src:
 processed_dir: data/processed
 vocab_path: data/vocab
 
-fps: 30
+fps: 30 # Clips are 30 fps per the article: https://arxiv.org/html/2008.08143v2
 sample_clip: "-d5dN54tH2E_0-1-rgb_front"
 
 embedding:
