@@ -34,19 +34,19 @@ Feed forward network hidden units: $d_{ffn}=512$ \
 Vocabulary size: $V=9939$ 
 
 1. *Embedding*: Linear map $\rightarrow$ BatchNorm $\rightarrow$ SoftSign
-    - Hands: (84(128) + 128) + 2(128) = 11136
-    - Face: (140(128) + 128) + 2(128) = 18304
-    - Body: (26(128) + 128) + 2(128) = 3712
-    - Early fusion will concatenate raw keypoints: (250(128) + 128) + 2(128) = 32384
+    - Hands: $(84(128) + 128) + 2(128) = 11136$
+    - Face: $(140(128) + 128) + 2(128) = 18304$
+    - Body: $(26(128) + 128) + 2(128) = 3712$
+    - Early fusion will concatenate raw keypoints: $(250(128) + 128) + 2(128) = 32384$
 
 2. *Encoder Layer:* 
-    - Self attention: Q+K+V+(Layer that combines four head output) = $4(d^2+d)$ = 66048
-    - Feed forward: $d \to d_{ffn}\to d$ = $(d*d_{ffn} + d_{ffn}) + (d*d_{ffn}+d)= 131712$
-    - LayerNorm(2): 4d = 512
+    - Self attention: Q+K+V+(Layer that combines four head output) = $4(d^2+d) = 66048$
+    - Feed forward: $d \to d_{ffn}\to d = (d*d_{ffn} + d_{ffn}) + (d*d_{ffn}+d)= 131712$
+    - LayerNorm(2): $4d = 512$
     - All fusion strategies have three encoder layers: $3(512+66048+131712) = 3(198272)=594816$
 
 3. *Fusion encoders*: only for bottleneck and cross-channel
-    - Cross channel : Q +K +V $\rightarrow$ feedforward $\rightarrow$ 2 LayerNorm (for 3 channels and two layers)
+    - Cross channel : $Q +K +V$ $\rightarrow$ feedforward $\rightarrow$ 2 LayerNorm (for 3 channels and two layers)
         - $3 \times 2 \times(3(d^2+d) + 131712 + 2(128)) = 1090560$
     - Bottleneck: two full encoder layers for each channel, 4 learned tokens
         - $(3 \times 2 \times(198272)) + (4 \times 128)= 1190144$
@@ -57,9 +57,31 @@ Vocabulary size: $V=9939$
     - Output layer = $(d \times V) + V = 1282131$
 
 **Total**:
-- Early fusion: 32382 + 594816 + 2818899 = 3446099
-- Cross channel: 33152 + 594816 + 1090560 + 2818899 = 4537427
-- Bottleneck: 33152 + 594816 + 1190144 + 2818899 = 4637011
+- Early fusion: $32382 + 594816 + 2818899 = 3446099$
+- Cross channel: $33152 + 594816 + 1090560 + 2818899 = 4537427$
+- Bottleneck: $33152 + 594816 + 1190144 + 2818899 = 4637011$
+
+### Example of successful and unsuccessful translation 
+
+<!-- ![Examples](figures/Good&Bad_example.png) -->
+
+|  *Exact short match* | |                          
+|----------------------|---------------------------|
+|  Reference| hi!|
+|  Prediction| hi!|
+
+
+
+|  *Greeting matched, rest wrong*   | |                          
+|----------------------|---------------------------|
+|  Reference| hi, i’m [name] with [website] and i’m going to talk to you about how to become a portrait photographer.|
+|  Prediction| hi, i’m <unk\> <unk\> <unk\> <unk\>, i’m going to talk about how to do a <unk\> <unk\>|
+
+|  *Failure* | |                          
+|----------------------|---------------------------|
+|  Reference| it’s extremely painful.|
+|  Prediction| you can see that there.|
+
 
 ## Data
 
