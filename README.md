@@ -1,6 +1,7 @@
 # ASL-Translation
 
 ## Introduction
+American Sign Language (ASL) is a natural language expressed through movements of the hands, face, and body. ASL users frequently encounter communication barriers, motivating the development of models that translate ASL into English. We built a transformer encoder-decoder that takes sequences of hand, face, and body keypoints and generates English sentences, with three interchangeable fusion strategies. The first is early fusion, which concatenates channel features before encoding. Next is cross-channel attention, which encodes each channel separately and allows it to attend to the others. Finally, we implemented bottleneck fusion, which restricts information exchange between channels to four shared tokens.
 
 ## Model
 
@@ -120,8 +121,33 @@ The dataset from [How2Sign](https://how2sign.github.io/) already splits the data
 to train and test our model. 
 
 ## Training
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="images/early.png" alt="Early fusion" width="100%">
+      <br>
+      <strong>Early fusion</strong>
+    </td>
+    <td align="center" width="33%">
+      <img src="images/cross_channel.png" alt="Cross-channel attention" width="100%">
+      <br>
+      <strong>Cross-channel attention</strong>
+    </td>
+    <td align="center" width="33%">
+      <img src="images/bottleneck.png" alt="Bottleneck fusion" width="100%">
+      <br>
+      <strong>Bottleneck fusion</strong>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="3" align="center">
+      <em>Training and validation loss over 20 epochs using the final hyperparameters (seed 42).</em>
+    </td>
+  </tr>
+</table>
 
 All models use $d=128$, feed-forward size 512, four bottleneck tokens and a vocabulary of 9,939 tokens, all attention layers have four heads and dropout of 0.1, except the cross-channel fusion layers, which have one head and no dropout.
+All models use $d=128$, feed-forward size 512, four bottleneck tokens and a vocabulary of 9,939 tokens; all attention layers have four heads and dropout of 0.1, except the cross-channel fusion layers, which have one head and no dropout.
 We chose the training settings by tuning early fusion on validation loss, keeping the checkpoint with the lowest validation loss.
 With batch size 4 and no weight decay, validation loss started rising after 3 to 7 epochs depending on the learning rate (overfitting), and more dropout (0.2) or a narrower model did not help.
 Adding weight decay ($10^{-4}$) stopped this: at batch size 4 it gave the lowest validation loss of any run (4.19, still falling at epoch 10), but at 265 s per epoch.
@@ -159,6 +185,13 @@ Shuffled references still give 0.87, 0.85 and 0.91 BLEU-4 (early fusion, cross-c
 For context on the difficult of this problem, a pose-only T5 model trained from scratch on How2Sign reaches 0.86 BLEU, which close to our scores, and pretrained video (I3D) features reach 8.03~\citep{tarres2023sign}. Note however, that the setups for these experiments are differ, so it is context only.
 
 ## Ethical Considerations
+Incorrect translations could change a signer's meaning while still producing fluent English. This risk was evident in the models' predicted translations, which sometimes matched a greeting or introductory phrase while missing important sentence-specific context. These partial matches could give a misleading impression of understanding while missing the core information that the signer intended to communicate. 
+
+In addition, How2Sign has limited signer diversity and controlled recording conditions, with signers shared across the training, validation and test splits (duarte2021how2sign). Our results therefore cannot establish reliability for unfamiliar signers or everyday settings. 
+
+Keypoint filtering may also remove meaningful hand or facial information. We document our preprocessing decisions in the Data section of our final report, and low detection confidence should be read as uncertainty rather than linguistic irrelevance. 
+
+We follow the dataset's research-use and noncommercial conditions and do not assume that keypoints guarantee anonymity. A system like ours should also not be used in place of qualified interpreters, since its errors are fluent and hard to notice. Any future deployment would require evaluation with Deaf users and people with ASL expertise, while preserving users' choice of communication support and access to qualified interpreters.
 
 ## Authors
 Fall 2026 CSC413 final project by Sonia Vaidya, Izabelle Marianne, Bowale Adetunji, and Takatoshi Lee. 
