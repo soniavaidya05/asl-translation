@@ -159,17 +159,17 @@ Models were trained on Colab GPUs in separate sessions, and the same configurati
 ## Results
 
 ### Quantitative measure to evaluate results
-e measure translation quality with BLEU, computed over the whole test set with SacreBLEU on lowercased text with its default settings.
+We measure translation quality with BLEU, computed over the whole test set with SacreBLEU on lowercased text with its default settings.
 BLEU counts the $n$-grams (runs of $n$ consecutive words) that a prediction shares with the reference, on a scale of 0 to 100, with a penalty for predictions shorter than the references; BLEU-4, our main metric, combines matches of one to four words, and is the standard metric in prior How2Sign work.
 We do not report accuracy, because a sentence can be translated correctly in many wordings; only one of the 20,592 predictions from all runs matches its reference exactly.
 
 ### Quantitative and qualitative results
-All models are trained three times with different random seeds (42, 52, and 62) for 20 epochs with Adam (learning rate $10^{-4}$, weight decay $10^{-4}$, batch size 16); we keep the checkpoint with the lowest validation loss, reached at epoch 15 to 20, choose the most likely word at each step, and report the mean and standard deviation over the three seeds (details in Appendix~\ref{app:training}).
+All models are trained three times with different random seeds (42, 52, and 62) for 20 epochs with Adam (learning rate $10^{-4}$, weight decay $10^{-4}$, batch size 16); we keep the checkpoint with the lowest validation loss, reached at epoch 15 to 20, choose the most likely word at each step, and report the mean and standard deviation over the three seeds.
 
 Early fusion is our baseline: it has the same depth and decoder as the other models but no separately encoded channels to fuse. Two further baselines ignore the video: one outputs the most common training sentence, and the other outputs the 20 most frequent training words, 20 being the average training sentence length.
 
 All three models beat both baselines on BLEU-2 to BLEU-4
-The most-frequent-words baseline has the highest BLEU-1 but almost no longer matches, since common words such as ``the'' appear in almost every reference, which is why we rank models by BLEU-4.
+The most-frequent-words baseline has the highest BLEU-1 but almost no longer matches, since common words such as "the" appear in almost every reference, which is why we rank models by BLEU-4.
 
 Bottleneck fusion beats both early fusion and cross-channel attention on 1,999 of the 2,000 bootstrap test sets ($p<0.001$), while the gap between cross-channel attention and early fusion is not significant (it wins on 85\% of them, $p=0.15$).
 The bootstrap holds the trained checkpoints fixed, and the seeds differ about as much as the models where BLEU-4 ranges from 0.85 to 1.28 for early fusion, 0.72 to 1.28 for cross-channel attention and 1.12 to 1.30 for bottleneck fusion, whose worst seed is below the best seed of each other model, so three seeds are too few to call the ranking conclusive.
