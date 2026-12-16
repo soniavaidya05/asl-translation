@@ -41,7 +41,7 @@ Vocabulary size: $V=9939$
     - Early fusion will concatenate raw keypoints: $(250(128) + 128) + 2(128) = 32384$
 
 2. *Encoder Layer:* 
-    - Self attention: Q+K+V+(Layer that combines four head output) = $4(d^2+d) = 66048$
+    - Self attention: $Q+K+V$ +(Layer that combines four head output) = $4(d^2+d) = 66048$
     - Feed forward: $d \to d_{ffn}\to d = (d*d_{ffn} + d_{ffn}) + (d*d_{ffn}+d)= 131712$
     - LayerNorm(2): $4d = 512$
     - All fusion strategies have three encoder layers: $3(512+66048+131712) = 3(198272)=594816$
