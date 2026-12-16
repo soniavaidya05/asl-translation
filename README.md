@@ -1,6 +1,7 @@
 # ASL-Translation
 
 ## Introduction
+American Sign Language (ASL) is a natural language expressed through movements of the hands, face, and body. ASL users frequently encounter communication barriers, motivating the development of models that translate ASL into English. We built a transformer encoder-decoder that takes sequences of hand, face, and body keypoints and generates English sentences, with three interchangeable fusion strategies. The first is early fusion, which concatenates channel features before encoding. Next is cross-channel attention, which encodes each channel separately and allows it to attend to the others. Finally, we implemented bottleneck fusion, which restricts information exchange between channels to four shared tokens.
 
 ## Model
 
