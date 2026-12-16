@@ -99,6 +99,30 @@ The dataset from [How2Sign](https://how2sign.github.io/) already splits the data
 to train and test our model. 
 
 ## Training
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="images/early.png" alt="Early fusion" width="100%">
+      <br>
+      <strong>Early fusion</strong>
+    </td>
+    <td align="center" width="33%">
+      <img src="images/cross_channel.png" alt="Cross-channel attention" width="100%">
+      <br>
+      <strong>Cross-channel attention</strong>
+    </td>
+    <td align="center" width="33%">
+      <img src="images/bottleneck.png" alt="Bottleneck fusion" width="100%">
+      <br>
+      <strong>Bottleneck fusion</strong>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="3" align="center">
+      <em>Training and validation loss over 20 epochs using the final hyperparameters (seed 42).</em>
+    </td>
+  </tr>
+</table>
 
 All models use $d=128$, feed-forward size 512, four bottleneck tokens and a vocabulary of 9,939 tokens; all attention layers have four heads and dropout of 0.1, except the cross-channel fusion layers, which have one head and no dropout (Section~\ref{sec:Model architecture}).
 We chose the training settings by tuning early fusion on validation loss, keeping the checkpoint with the lowest validation loss.
