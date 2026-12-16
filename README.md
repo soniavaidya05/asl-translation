@@ -35,19 +35,19 @@ Feed forward network hidden units: $d_{ffn}=512$ \
 Vocabulary size: $V=9939$ 
 
 1. *Embedding*: Linear map $\rightarrow$ BatchNorm $\rightarrow$ SoftSign
-    - Hands: (84(128) + 128) + 2(128) = 11136
-    - Face: (140(128) + 128) + 2(128) = 18304
-    - Body: (26(128) + 128) + 2(128) = 3712
-    - Early fusion will concatenate raw keypoints: (250(128) + 128) + 2(128) = 32384
+    - Hands: $(84(128) + 128) + 2(128) = 11136$
+    - Face: $(140(128) + 128) + 2(128) = 18304$
+    - Body: $(26(128) + 128) + 2(128) = 3712$
+    - Early fusion will concatenate raw keypoints: $(250(128) + 128) + 2(128) = 32384$
 
 2. *Encoder Layer:* 
-    - Self attention: Q+K+V+(Layer that combines four head output) = $4(d^2+d)$ = 66048
-    - Feed forward: $d \to d_{ffn}\to d$ = $(d*d_{ffn} + d_{ffn}) + (d*d_{ffn}+d)= 131712$
-    - LayerNorm(2): 4d = 512
+    - Self attention: $Q+K+V$ +(Layer that combines four head output) = $4(d^2+d) = 66048$
+    - Feed forward: $d \to d_{ffn}\to d = (d*d_{ffn} + d_{ffn}) + (d*d_{ffn}+d)= 131712$
+    - LayerNorm(2): $4d = 512$
     - All fusion strategies have three encoder layers: $3(512+66048+131712) = 3(198272)=594816$
 
 3. *Fusion encoders*: only for bottleneck and cross-channel
-    - Cross channel : Q +K +V $\rightarrow$ feedforward $\rightarrow$ 2 LayerNorm (for 3 channels and two layers)
+    - Cross channel : $Q +K +V$ $\rightarrow$ feedforward $\rightarrow$ 2 LayerNorm (for 3 channels and two layers)
         - $3 \times 2 \times(3(d^2+d) + 131712 + 2(128)) = 1090560$
     - Bottleneck: two full encoder layers for each channel, 4 learned tokens
         - $(3 \times 2 \times(198272)) + (4 \times 128)= 1190144$
@@ -58,9 +58,31 @@ Vocabulary size: $V=9939$
     - Output layer = $(d \times V) + V = 1282131$
 
 **Total**:
-- Early fusion: 32382 + 594816 + 2818899 = 3446099
-- Cross channel: 33152 + 594816 + 1090560 + 2818899 = 4537427
-- Bottleneck: 33152 + 594816 + 1190144 + 2818899 = 4637011
+- Early fusion: $32382 + 594816 + 2818899 = 3446099$
+- Cross channel: $33152 + 594816 + 1090560 + 2818899 = 4537427$
+- Bottleneck: $33152 + 594816 + 1190144 + 2818899 = 4637011$
+
+### Example of successful and unsuccessful translation 
+
+<!-- ![Examples](figures/Good&Bad_example.png) -->
+
+|  *Exact short match* | |                          
+|----------------------|---------------------------|
+|  Reference| hi!|
+|  Prediction| hi!|
+
+
+
+|  *Greeting matched, rest wrong*   | |                          
+|----------------------|---------------------------|
+|  Reference| hi, i’m [name] with [website] and i’m going to talk to you about how to become a portrait photographer.|
+|  Prediction| hi, i’m <unk\> <unk\> <unk\> <unk\>, i’m going to talk about how to do a <unk\> <unk\>|
+
+|  *Failure* | |                          
+|----------------------|---------------------------|
+|  Reference| it’s extremely painful.|
+|  Prediction| you can see that there.|
+
 
 ## Data
 
@@ -124,6 +146,7 @@ to train and test our model.
   </tr>
 </table>
 
+All models use $d=128$, feed-forward size 512, four bottleneck tokens and a vocabulary of 9,939 tokens, all attention layers have four heads and dropout of 0.1, except the cross-channel fusion layers, which have one head and no dropout.
 All models use $d=128$, feed-forward size 512, four bottleneck tokens and a vocabulary of 9,939 tokens; all attention layers have four heads and dropout of 0.1, except the cross-channel fusion layers, which have one head and no dropout.
 We chose the training settings by tuning early fusion on validation loss, keeping the checkpoint with the lowest validation loss.
 With batch size 4 and no weight decay, validation loss started rising after 3 to 7 epochs depending on the learning rate (overfitting), and more dropout (0.2) or a narrower model did not help.
@@ -131,9 +154,35 @@ Adding weight decay ($10^{-4}$) stopped this: at batch size 4 it gave the lowest
 Batch size 16 with the same weight decay reached 4.24 at 120 s per epoch, and batch size 32 was worse (4.28), so we used batch size 16 for all three models to fit them within our Colab compute.
 We also scored one batch size 4 run without weight decay (learning rate $10^{-4}$, best validation loss 4.21 at epoch 7) on the test set, and it reached 1.43 BLEU-4, so a slower setting would likely raise every model's score.
 With 10 epochs, every model still had its lowest validation loss at the last epoch, so for the final comparison each model was trained for 20 epochs with three seeds; the best epoch was then 15 to 20, and the best validation loss improved by 0.02 to 0.04 over the 10-epoch runs.
-Models were trained on Colab GPUs in separate sessions, and the same configuration varied by up to about 30\% in time per epoch between sessions, so training times are approximate; evaluation runs on one GPU.
+Models were trained on Colab GPUs in separate sessions, and the same configuration varied by up to about 30\% in time per epoch between sessions, so training times are approximate, evaluation runs on one GPU.
 
 ## Results
+
+### Quantitative measure to evaluate results
+e measure translation quality with BLEU, computed over the whole test set with SacreBLEU on lowercased text with its default settings.
+BLEU counts the $n$-grams (runs of $n$ consecutive words) that a prediction shares with the reference, on a scale of 0 to 100, with a penalty for predictions shorter than the references; BLEU-4, our main metric, combines matches of one to four words, and is the standard metric in prior How2Sign work.
+We do not report accuracy, because a sentence can be translated correctly in many wordings; only one of the 20,592 predictions from all runs matches its reference exactly.
+
+### Quantitative and qualitative results
+All models are trained three times with different random seeds (42, 52, and 62) for 20 epochs with Adam (learning rate $10^{-4}$, weight decay $10^{-4}$, batch size 16); we keep the checkpoint with the lowest validation loss, reached at epoch 15 to 20, choose the most likely word at each step, and report the mean and standard deviation over the three seeds (details in Appendix~\ref{app:training}).
+
+Early fusion is our baseline: it has the same depth and decoder as the other models but no separately encoded channels to fuse. Two further baselines ignore the video: one outputs the most common training sentence, and the other outputs the 20 most frequent training words, 20 being the average training sentence length.
+
+All three models beat both baselines on BLEU-2 to BLEU-4
+The most-frequent-words baseline has the highest BLEU-1 but almost no longer matches, since common words such as ``the'' appear in almost every reference, which is why we rank models by BLEU-4.
+
+Bottleneck fusion beats both early fusion and cross-channel attention on 1,999 of the 2,000 bootstrap test sets ($p<0.001$), while the gap between cross-channel attention and early fusion is not significant (it wins on 85\% of them, $p=0.15$).
+The bootstrap holds the trained checkpoints fixed, and the seeds differ about as much as the models where BLEU-4 ranges from 0.85 to 1.28 for early fusion, 0.72 to 1.28 for cross-channel attention and 1.12 to 1.30 for bottleneck fusion, whose worst seed is below the best seed of each other model, so three seeds are too few to call the ranking conclusive.
+Early fusion has the highest BLEU-1 to BLEU-3, so it matches more single words and short phrases, but fewer four-word runs.
+
+### Justification of results
+
+Beating fixed-output baselines does not prove that a model uses the video, so we score each model's predictions against random permutations of the references.
+
+For bottleneck fusion the real BLEU-4 is higher than all 600 shuffled scores, and every cross-channel seed beats at least 97\% of its shuffles, but for one early fusion seed the real score (0.85) is no higher than its shuffled score, so that run's predictions are not measurably related to their clips.
+Shuffled references still give 0.87, 0.85 and 0.91 BLEU-4 (early fusion, cross-channel attention, bottleneck fusion), so general sentences that partly match any reference account for most of each score; the part lost by shuffling is largest for bottleneck fusion (0.33 BLEU-4, against 0.15 for early fusion and 0.23 for cross-channel attention), so part of its gain is specific to the clips.
+
+For context on the difficult of this problem, a pose-only T5 model trained from scratch on How2Sign reaches 0.86 BLEU, which close to our scores, and pretrained video (I3D) features reach 8.03~\citep{tarres2023sign}. Note however, that the setups for these experiments are differ, so it is context only.
 
 ## Ethical Considerations
 Incorrect translations could change a signer's meaning while still producing fluent English. This risk was evident in the models' predicted translations, which sometimes matched a greeting or introductory phrase while missing important sentence-specific context. These partial matches could give a misleading impression of understanding while missing the core information that the signer intended to communicate. 
