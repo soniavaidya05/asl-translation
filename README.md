@@ -200,3 +200,5 @@ Fall 2026 CSC413 final project by Sonia Vaidya, Izabelle Marianne, Bowale Adetun
 All authors contributed to report writing. 
 - Bowale: Developed and worked on the data pipeline, including the config scripts which are required to properly download and prepare the data locally.
 - Izabelle: Implemented cross-channel encoder and decoder and early fusion strategy 
+- Sonia: Implemented transformer encoder-decoder, training scripts, trained and validated all models across three seeds.
+- Takatoshi: Implemented bottleneck fusion and BLEU evaluation, and tested the 3 models across three seeds.
