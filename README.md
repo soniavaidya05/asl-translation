@@ -111,6 +111,13 @@ Models were trained on Colab GPUs in separate sessions, and the same configurati
 ## Results
 
 ## Ethical Considerations
+Incorrect translations could change a signer's meaning while still producing fluent English. This risk was evident in the models' predicted translations, which sometimes matched a greeting or introductory phrase while missing important sentence-specific context. These partial matches could give a misleading impression of understanding while missing the core information that the signer intended to communicate. 
+
+In addition, How2Sign has limited signer diversity and controlled recording conditions, with signers shared across the training, validation and test splits (duarte2021how2sign). Our results therefore cannot establish reliability for unfamiliar signers or everyday settings. 
+
+Keypoint filtering may also remove meaningful hand or facial information. We document our preprocessing decisions in the Data section of our final report, and low detection confidence should be read as uncertainty rather than linguistic irrelevance. 
+
+We follow the dataset's research-use and noncommercial conditions and do not assume that keypoints guarantee anonymity. A system like ours should also not be used in place of qualified interpreters, since its errors are fluent and hard to notice. Any future deployment would require evaluation with Deaf users and people with ASL expertise, while preserving users' choice of communication support and access to qualified interpreters.
 
 ## Authors
 Fall 2026 CSC413 final project by Sonia Vaidya, Izabelle Marianne, Bowale Adetunji, and Takatoshi Lee. 
